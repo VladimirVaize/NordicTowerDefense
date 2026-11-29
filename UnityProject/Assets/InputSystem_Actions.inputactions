@@ -1277,39 +1277,6 @@
                     "isPartOfComposite": true
                 },
                 {
-                    "name": "Gamepad 1D Axis",
-                    "id": "00517c31-2fc2-445c-ab92-1f9db33b4fc0",
-                    "path": "1DAxis",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Angle",
-                    "isComposite": true,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "negative",
-                    "id": "c2d5c1df-2660-4591-abf9-03c1a7601a90",
-                    "path": "",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": ";Gamepad",
-                    "action": "Angle",
-                    "isComposite": false,
-                    "isPartOfComposite": true
-                },
-                {
-                    "name": "positive",
-                    "id": "c68ef69b-231d-4b71-9b02-6d902fb22181",
-                    "path": "",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": ";Gamepad",
-                    "action": "Angle",
-                    "isComposite": false,
-                    "isPartOfComposite": true
-                },
-                {
                     "name": "",
                     "id": "eb4bc9af-0d91-45ba-8c4c-a620c536261b",
                     "path": "<Mouse>/middleButton",

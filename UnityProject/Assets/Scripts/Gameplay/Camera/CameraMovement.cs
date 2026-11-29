@@ -62,81 +62,104 @@ public class CameraMovement : MonoBehaviour
 
     private void Update()
     {
+        HandleAngle();
         Move();
         CameraZoom();
-
-        float angleInput = _inputSystem.Camera.Angle.ReadValue<float>();
-
-        //Добавить смену вертикального угла камеры
-        //(float angleInput - Нажатие кнопки: 0-1,
-        //float _maxCameraAngle, _minCameraAngle - Ограничение градуса камеры,
-        //_angleSpep - Шаг смены градуса камеры,
-        //_currentCameraAngle - Текущий градус камеры,
-        //_startMousePosForChangeAngle - Точка с которой началось смена градуса для отслеживания направления - ПЕРЕИМЕНОВАТЬ!!!)
     }
 
     private void Move()
     {
         Vector2 moveInput = _inputSystem.Camera.Move.ReadValue<Vector2>();
-        transform.Translate(new Vector3(moveInput.x, 0, moveInput.y) * Time.deltaTime * _currentSpeed, Space.World);
+        moveInput += GetEdgeScrollInput();
+        moveInput = Vector2.ClampMagnitude(moveInput, 1f);
 
-        float speedBoostInput = _inputSystem.Camera.SpeedBoost.ReadValue<float>();
+        bool boost = _inputSystem.Camera.SpeedBoost.ReadValue<float>() > 0.2f;
+        _currentSpeed = boost ? _maxSpeed : _speed;
 
-        if (speedBoostInput > 0.2f)
-            _currentSpeed = _maxSpeed;
-        else
-            _currentSpeed = _speed;
-
-        //Добавить перемещение при косании курсора края экрана
-        //(Vector2 _currentScreenResolution - Разрешение окна,
-        //Vector2 _mousePosition - Текущяя позиция курсора)
+        Vector3 direction = new Vector3(moveInput.x, 0f, moveInput.y);
+        transform.Translate(direction * (_currentSpeed * Time.deltaTime), Space.World);
     }
 
+    private Vector2 GetEdgeScrollInput()
+    {
+        if(!_edgeScrollEnabled || _isChangingAngle || !Application.isFocused || Mouse.current == null)
+            return Vector2.zero;
+
+        Vector2 mouse = Mouse.current.position.ReadValue();
+        float w = Screen.width;
+        float h = Screen.height;
+
+        if(mouse.x < 0 || mouse.y < 0 || mouse.x > w || mouse.y > h)
+            return Vector2.zero;
+
+        Vector2 result = Vector2.zero;
+
+        if (mouse.x <= _edgeSize) result.x = -1f;
+        else if (mouse.x >= w - _edgeSize) result.x = 1f;
+
+        if(mouse.y <= _edgeSize) result.y = -1f;
+        else if (mouse.y >= h - _edgeSize) result.y = 1f;
+
+        return result;
+    }
     private void CameraZoom()
     {
-        Vector2 zoomInput = _inputSystem.Camera.Zoom.ReadValue<Vector2>();
+        float scroll = _inputSystem.Camera.Zoom.ReadValue<Vector2>().y;
 
-        if (GetCameraHeight() < 0)
+        if (scroll < 0f) _targetCameraHeight += _zoomStep;
+        else if (scroll > 0f) _targetCameraHeight -= _zoomStep;
+
+        _targetCameraHeight = Mathf.Clamp(_targetCameraHeight, _minCameraHeight, _maxCameraHeight);
+
+        if (!GetCameraHeight(out float currentHeight))
             return;
 
-        if (_targetCameraHeight < _minCameraHeight)
-            _targetCameraHeight = _minCameraHeight;
+        float deltaY = _targetCameraHeight - currentHeight;
+        float t = 1f - Mathf.Exp(-_zoomSmoothing * Time.deltaTime);
 
-        if (_targetCameraHeight > _maxCameraHeight)
-            _targetCameraHeight = _maxCameraHeight;
-
-        float deltaY = _targetCameraHeight - GetCameraHeight();
-        Vector3 cameraPosition = gameObject.transform.position;
-        cameraPosition.y = Mathf.Lerp(cameraPosition.y, cameraPosition.y + deltaY, Time.deltaTime * 5);
-        gameObject.transform.position = cameraPosition;
-
-        if(zoomInput.y < 0)
-        {
-            _targetCameraHeight = Math.Min(_targetCameraHeight + _zoomStep, _maxCameraHeight);
-        }
-        else if(zoomInput.y > 0)
-        {
-            _targetCameraHeight = Math.Max(_targetCameraHeight - _zoomStep, _minCameraHeight); 
-        }
+        Vector3 pos = transform.position;
+        pos.y += deltaY * t;
+        transform.position = pos;
     }
 
-    private float GetCameraHeight()
+    private bool GetCameraHeight(out float height)
     {
-        Vector3 cameraPosition = gameObject.transform.position;
-        Vector3 directionToBottom = Vector3.down.normalized;
+        Vector3 origin = transform.position;
 
-        Ray ray = new Ray(cameraPosition, directionToBottom);
-        RaycastHit hit;
-
-        if(Physics.Raycast(ray, out hit, RayLength, _terrainMask))
+        if(Physics.Raycast(origin, Vector3.down, out RaycastHit hit, RayLength, _terrainMask))
         {
-            Debug.DrawRay(ray.origin, ray.direction * hit.distance, Color.green);
+            Debug.DrawLine(origin, hit.point, Color.green);
 
-            float cameraHeight = cameraPosition.y - hit.point.y;
-            return cameraHeight;
+            height = transform.position.y - hit.point.y;
+            return true;
         }
 
-        return -1;
+        height = 0f;
+        return false;
+    }
+
+    private void HandleAngle()
+    {
+        if(Mouse.current == null)
+            return;
+
+        bool pressed = _inputSystem.Camera.Angle.ReadValue<float>() > 0.5f;
+        Vector2 mousePos = Mouse.current.position.ReadValue();
+
+        if (pressed && !_isChangingAngle)
+        {
+            _isChangingAngle = true;
+            _angleDragStartMousePos = mousePos;
+            _angleAtDragStart = _currentCameraAngle;
+        }
+        else if (!pressed) _isChangingAngle = false;
+
+        if (!_isChangingAngle) return;
+
+        float deltaY = mousePos.y - _angleDragStartMousePos.y;
+        _currentCameraAngle = Mathf.Clamp(_angleAtDragStart + deltaY * _angleStep, _minCameraAngle, _maxCameraAngle);
+
+        transform.rotation = Quaternion.Euler(_currentCameraAngle, transform.eulerAngles.y, 0f);
     }
 
     private static float NormalizePitch(float angle) => angle > 180f ? angle - 360f : angle;
