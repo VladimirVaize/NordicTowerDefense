@@ -1,22 +1,26 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 
 public class CameraMovement : MonoBehaviour
 {
     [Header("Movement")]
-    [SerializeField, Range(10, 20)] private float _speed;
-    [SerializeField, Range(25, 50)] private float _maxSpeed;
+    [SerializeField, Range(10, 20)] private float _speed = 15f;
+    [SerializeField, Range(25, 50)] private float _maxSpeed = 30f;
+    [SerializeField] private bool _edgeScrollEnabled = true;
+    [SerializeField, Min(1)] private float _edgeSize = 15f;
 
     [Header("Zoom")]
-    [SerializeField, Range(1, 10)] private float _zoomStep;
-    [SerializeField, Range(30, 60)] private float _maxCameraHeight;
-    [SerializeField, Range(5, 25)] private float _minCameraHeight;
+    [SerializeField, Range(1, 10)] private float _zoomStep = 3f;
+    [SerializeField, Range(30, 60)] private float _maxCameraHeight = 50f;
+    [SerializeField, Range(5, 25)] private float _minCameraHeight = 10f;
+    [SerializeField, Min(0.1f)] private float _zoomSmoothing = 8f;
 
     [Header("Camera Angle")]
-    [SerializeField] private float _angleStep;
-    [SerializeField] private float _maxCameraAngle;
-    [SerializeField] private float _minCameraAngle;
+    [SerializeField] private float _angleStep = 0.2f;
+    [SerializeField] private float _maxCameraAngle = 75f;
+    [SerializeField] private float _minCameraAngle = 10f;
 
     [Header("Terrain")]
     [SerializeField] private LayerMask _terrainMask;
@@ -27,9 +31,9 @@ public class CameraMovement : MonoBehaviour
     private float _targetCameraHeight = 30f;
     private float _currentCameraAngle = 45f;
 
+    private bool _isChangingAngle;
     private Vector2 _angleDragStartMousePos;
-    private Vector2 _mousePosition;
-    private Vector2 _currentScreenResolution;
+    private float _angleAtDragStart;
 
     private InputSystem_Actions _inputSystem;
 
@@ -37,23 +41,24 @@ public class CameraMovement : MonoBehaviour
     {
         _inputSystem = new InputSystem_Actions();
 
-        _speed = Math.Min(_speed, _maxSpeed);
-        _maxCameraHeight = Math.Max(_minCameraHeight, _maxCameraHeight);
         _currentSpeed = _speed;
-        _terrainMask = LayerMask.GetMask("Terrain");
-        
-        _currentScreenResolution = new Vector2(Screen.width, Screen.height);
+        _currentCameraAngle = Mathf.Clamp(NormalizePitch(transform.eulerAngles.x), _minCameraAngle, _maxCameraAngle);
+        _targetCameraHeight = Mathf.Clamp(_targetCameraHeight, _minCameraHeight, _maxCameraHeight);
+
+        if(_terrainMask.value == 0)
+            _terrainMask = LayerMask.GetMask("Terrain");
     }
 
-    private void OnEnable()
+    private void OnValidate()
     {
-        _inputSystem.Camera.Enable();
+        _maxSpeed = Mathf.Max(_maxSpeed, _speed);
+        _maxCameraHeight = Mathf.Max(_maxCameraHeight, _minCameraHeight);
+        _maxCameraAngle = Mathf.Max(_maxCameraAngle, _minCameraAngle);
     }
 
-    private void OnDisable()
-    {
-        _inputSystem.Camera.Disable();
-    }
+    private void OnEnable() => _inputSystem.Camera.Enable();
+    private void OnDisable() => _inputSystem.Camera.Disable();
+    private void OnDestroy() => _inputSystem.Dispose();
 
     private void Update()
     {
@@ -61,10 +66,6 @@ public class CameraMovement : MonoBehaviour
         CameraZoom();
 
         float angleInput = _inputSystem.Camera.Angle.ReadValue<float>();
-        _mousePosition = Mouse.current.position.ReadValue();
-
-        //Debug.Log(_mousePosition);
-        Debug.Log(_currentScreenResolution.x + " " + _currentScreenResolution.y);
 
         //Добавить смену вертикального угла камеры
         //(float angleInput - Нажатие кнопки: 0-1,
@@ -137,4 +138,6 @@ public class CameraMovement : MonoBehaviour
 
         return -1;
     }
+
+    private static float NormalizePitch(float angle) => angle > 180f ? angle - 360f : angle;
 }
