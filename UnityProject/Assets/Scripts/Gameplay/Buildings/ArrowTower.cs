@@ -1,31 +1,20 @@
 using System.Collections.Generic;
+using Unity.VisualScripting;
+using Unity.VisualScripting.Antlr3.Runtime.Misc;
 using UnityEngine;
 
-public class ArrowTower: IUpgradable
+public class ArrowTower : Building<ArrowTowerLevel>
 {
-    public Queue<GameObject> Levels { get; }
-    public int CurrentLevel { get; }
-    public int MaxLevel { get; }
-    public BuildingState CurrentState { get; }
+    private float _range;
+    private float _damage;
+    private float _fireRate;
 
-    public ArrowTower(Queue<GameObject> levels, int currentLevel, BuildingState currentState)
+    protected override void OnLevelApplied(int level)
     {
-        Levels = levels;
-        CurrentLevel = currentLevel;
-        MaxLevel = levels.Count;
-        CurrentState = currentState;
+        _range = Stats.range;
+        _damage = Stats.damage;
+        _fireRate = Stats.fireRate;
     }
 
-    public void Initialize()
-    {
-
-    }
-
-    public void Upgrade()
-    {
-        if(CurrentLevel < MaxLevel)
-        {
-            Debug.Log("Upgrade");
-        }
-    }
+    // Ниже только поведение башни!!!
 }

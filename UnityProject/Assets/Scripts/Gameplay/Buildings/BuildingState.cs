@@ -4,8 +4,8 @@ public enum BuildingState
 {
     NotExist,
     Normal,
-    Destroyed,
-    Build,
-    Repair,
-    Upgrade
+    Building,
+    Upgrading,
+    Repairing,
+    Destroyed
 }
