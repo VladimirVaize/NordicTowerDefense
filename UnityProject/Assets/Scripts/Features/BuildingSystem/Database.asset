@@ -16,7 +16,7 @@ MonoBehaviour:
   - <Name>k__BackingField: Building_1
     <ID>k__BackingField: 0
     <Size>k__BackingField: {x: 2, y: 2}
-    <Prefab>k__BackingField: {fileID: 4412681295631762717, guid: 17798aa64f7371d46b4a92b8a4d408d0, type: 3}
+    <Prefab>k__BackingField: {fileID: 48034537357988837, guid: 7a830afcc6609a644b470122623a9403, type: 3}
   - <Name>k__BackingField: Building_2
     <ID>k__BackingField: 1
     <Size>k__BackingField: {x: 2, y: 3}
