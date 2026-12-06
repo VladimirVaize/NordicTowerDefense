@@ -37,7 +37,7 @@ public class PlacementSystem : MonoBehaviour
     private Vector3 _placePosition;
     private PlacementError _status = PlacementError.NoTarget;
 
-    public bool IsPlacing = _current != null;
+    public bool IsPlacing => _current != null;
     public PlacementError Status => _status;
 
     public event Action<BuildingData> PlacementStarted;
