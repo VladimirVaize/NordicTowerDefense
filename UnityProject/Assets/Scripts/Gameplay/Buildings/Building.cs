@@ -11,7 +11,7 @@ public abstract class Building : MonoBehaviour, IUpgradable
     private GameObject _activeModel;
     private Coroutine _upgradeRoutine;
 
-    public Building SourcePrefab {  get; internal set; }
+    public BuildingData Data { get; private set; }
 
     public int CurrentLevel { get; private set; }
     public BuildingState CurrentState { get; private set; } = BuildingState.NotExist;
@@ -24,10 +24,23 @@ public abstract class Building : MonoBehaviour, IUpgradable
     public event Action<int> LevelChanged;
 
     protected abstract BuildingLevelData GetLevelData(int level);
+    protected virtual void OnDataBound(BuildingData data) { }
     protected virtual void OnLevelApplied(int level) { }
+
+    public void Bind(BuildingData data)
+    {
+        Data = data;
+        OnDataBound(data);
+    }
 
     public void Initialize()
     {
+        if (Data == null || MaxLevel == 0)
+        {
+            Debug.LogError($"{name}: нет данных или не заполнен список levels.", this);
+            return;
+        }
+
         CurrentLevel = 1;
         ApplyLevel(CurrentLevel);
         SetState(BuildingState.Normal);
@@ -35,19 +48,19 @@ public abstract class Building : MonoBehaviour, IUpgradable
 
     public void Upgrade()
     {
-        if (!CanUpgrade) return;
+        if (!CanUpgrade)
+            return;
 
         _upgradeRoutine = StartCoroutine(UpgradeRoutine(NextLevelData.upgradeTime));
     }
 
     public void ResetBuilding()
     {
-        if(_upgradeRoutine != null)
+        if (_upgradeRoutine != null)
         {
             StopCoroutine(_upgradeRoutine);
             _upgradeRoutine = null;
         }
-
         SetState(BuildingState.NotExist);
     }
 
@@ -55,7 +68,7 @@ public abstract class Building : MonoBehaviour, IUpgradable
     {
         SetState(BuildingState.Upgrading);
 
-        if(time > 0f)
+        if (time > 0f)
             yield return new WaitForSeconds(time);
 
         CurrentLevel++;
@@ -66,19 +79,41 @@ public abstract class Building : MonoBehaviour, IUpgradable
 
     private void ApplyLevel(int level)
     {
-        if(_activeModel != null) _activeModel.SetActive(false);
-
-        if(!_models.TryGetValue(level, out GameObject model))
+        if (_activeModel != null)
         {
-            GameObject prefab = GetLevelData(level).modelPrefab;
-            model = Instantiate(prefab, _modelRoot);
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.identity;
-            _models[level] = model;
+            _activeModel.SetActive(false);
+            _activeModel = null;
         }
 
-        model.SetActive(true);
-        _activeModel = model;
+        if (!_models.TryGetValue(level, out GameObject model))
+        {
+            GameObject prefab = GetLevelData(level).modelPrefab;
+
+            if (prefab != null)
+            {
+                Transform parent = _modelRoot != null ? _modelRoot : transform;
+                model = Instantiate(prefab, parent);
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                _models[level] = model;
+
+#if UNITY_EDITOR
+                if (model.GetComponentInChildren<Collider>() != null)
+                    Debug.LogWarning($"{name}: модель уровня {level} содержит коллайдер. " +
+                                     "Коллайдер должен быть один, на корне здания.", model);
+#endif
+            }
+            else
+            {
+                Debug.LogWarning($"{name}: у уровня {level} не задан modelPrefab.", this);
+            }
+        }
+
+        if (model != null)
+        {
+            model.SetActive(true);
+            _activeModel = model;
+        }
 
         OnLevelApplied(level);
         LevelChanged?.Invoke(level);

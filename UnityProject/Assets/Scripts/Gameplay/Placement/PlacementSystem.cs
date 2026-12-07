@@ -96,7 +96,7 @@ public class PlacementSystem : MonoBehaviour
         if (!enabled)
             return;
 
-        if(data == null || data.data.prefab == null)
+        if(data == null || data.prefab == null)
         {
             Debug.LogError("PlacementSystem: BuildingData don't have prefab");
             return;
@@ -189,7 +189,7 @@ public class PlacementSystem : MonoBehaviour
         if (error == PlacementError.None && !_resources.CanAfford(_current.buildCost))
             error = PlacementError.NotEnoughResources;
 
-        _placePosition = new Vector3(_context.FootprintCenter.x, _context.Ground.Y, _context.FootprintCenter.z);
+        _placePosition = new Vector3(_context.FootprintCenter.x, _context.GroundY, _context.FootprintCenter.z);
 
         _preview.Show(_placePosition + Vector3.up * 0.05f, _context.FootprintWorldSize, error == PlacementError.None);
         SetStatus(error);

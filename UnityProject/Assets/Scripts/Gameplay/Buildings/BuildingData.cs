@@ -12,14 +12,14 @@ public class BuildingLevelData
 
 public abstract class BuildingData : ScriptableObject
 {
-    [Header("Base")]
+    [Header("Общее")]
     public string displayName;
     public Sprite icon;
     public Building prefab;
 
-    [Header("Placement")]
+    [Header("Размещение")]
     public Vector2Int size = Vector2Int.one;
-    [Min(0.1f)] public float health = 2f;
+    [Min(0.1f)] public float height = 2f;
     public ResourceCost[] buildCost;
 }
 
