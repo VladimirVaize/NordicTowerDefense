@@ -14,16 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ArrowTowerData
   displayName: Arrow Tower
   icon: {fileID: 0}
+  prefab: {fileID: 205407999031253433, guid: 7a830afcc6609a644b470122623a9403, type: 3}
+  size: {x: 4, y: 4}
+  height: 5
+  buildCost:
+  - type: 0
+    amount: 50
   levels:
   - modelPrefab: {fileID: 129094308534825742, guid: 06de68d0513aebb47b52a0f2014d912b, type: 3}
-    upgradeCost: 20
+    upgradeCost: []
     upgradeTime: 5
     maxHealth: 100
     damage: 10
     range: 5
     fireRate: 1
   - modelPrefab: {fileID: 5209787199363931638, guid: b4c46d238ca41704bafd9d7760a19190, type: 3}
-    upgradeCost: 50
+    upgradeCost:
+    - type: 0
+      amount: 50
+    - type: 1
+      amount: 10
     upgradeTime: 25
     maxHealth: 300
     damage: 25
