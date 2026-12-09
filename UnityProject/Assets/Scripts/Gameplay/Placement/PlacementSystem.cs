@@ -4,26 +4,29 @@ using UnityEngine;
 
 public class PlacementSystem : MonoBehaviour
 {
-    [Header("Links")]
+    [Header("Ссылки")]
     [SerializeField] private PlacementInput _input;
     [SerializeField] private PlacementGrid _grid;
     [SerializeField] private PlacementPreview _preview;
     [SerializeField] private BuildingPool _pool;
     [SerializeField] private ResourceManager _resources;
-    [SerializeField] private GameObject _gridVisualization;
 
-    [Header("Layers")]
+    [Header("Превью (необязательно)")]
+    [SerializeField] private BuildingPreviewPool _buildingPreviews;
+    [SerializeField] private PlacementGridOverlay _gridOverlay;
+
+    [Header("Слои")]
     [SerializeField] private LayerMask _terrainMask;
     [SerializeField] private LayerMask _obstacleMask;
 
-    [Header("Surface rules")]
+    [Header("Правила поверхности")]
     [SerializeField, Range(0, 45)] private float _maxSlopeAngle = 15f;
     [SerializeField, Min(0)] private float _maxHeightDifference = 0.3f;
     [SerializeField, Min(0.1f)] private float _sampleStep = 0.5f;
     [SerializeField, Min(1)] private float _rayHeight = 30f;
     [SerializeField, Min(0.01f)] private float _overlapSkin = 0.1f;
 
-    [Header("Behaviour")]
+    [Header("Поведение")]
     [SerializeField] private bool _continuousPlacement = true;
 
     private readonly PlacementValidator _validator = new();
@@ -31,6 +34,7 @@ public class PlacementSystem : MonoBehaviour
     private readonly Dictionary<Building, PlacedRecord> _placed = new();
 
     private BuildingData _current;
+    private GameObject _ghost;
     private Vector2Int _lastCell;
     private bool _hasLastCell;
     private bool _dirty;
@@ -52,23 +56,27 @@ public class PlacementSystem : MonoBehaviour
 
         public PlacedRecord(Vector2Int origin, Vector2Int size)
         {
-            Origin = origin; 
+            Origin = origin;
             Size = size;
         }
     }
 
     private void Awake()
     {
-        if(_input == null || _grid == null || _preview == null || _pool == null || _resources == null)
+        if (_input == null || _grid == null || _preview == null || _pool == null || _resources == null)
         {
-            Debug.LogError("PlacementSystem: No assigned links in the inspector.", this);
+            Debug.LogError("PlacementSystem: не назначены ссылки в инспекторе.", this);
             enabled = false;
             return;
         }
 
         _validator.AddRule(new GridOccupancyRule());
-        _validator.AddRule(new TerrainSurfaceRule(_terrainMask, _maxSlopeAngle, _maxHeightDifference, _sampleStep, _rayHeight));
+        _validator.AddRule(new TerrainSurfaceRule(_terrainMask, _maxSlopeAngle, _maxHeightDifference,
+                                                  _sampleStep, _rayHeight));
         _validator.AddRule(new ObstacleOverlapRule(_terrainMask.value | _obstacleMask.value, _overlapSkin));
+
+        if (_gridOverlay != null)
+            _gridOverlay.Configure(_grid, _terrainMask);
     }
 
     private void OnEnable()
@@ -85,27 +93,36 @@ public class PlacementSystem : MonoBehaviour
 
     private void Start()
     {
-        _preview.Hide();
-        SetGridVisible(false);
+        HidePreviews();
     }
 
     public void AddRule(IPlacementRule rule) => _validator.AddRule(rule);
+
+    public void Prepare(BuildingData data)
+    {
+        if (_buildingPreviews != null)
+            _buildingPreviews.Prewarm(data);
+    }
 
     public void StartPlacement(BuildingData data)
     {
         if (!enabled)
             return;
 
-        if(data == null || data.prefab == null)
+        if (data == null || data.prefab == null)
         {
-            Debug.LogError("PlacementSystem: BuildingData don't have prefab");
+            Debug.LogError("PlacementSystem: у BuildingData не задан prefab.");
             return;
         }
 
+        HidePreviews();
+        ReleaseGhost();
+
         _current = data;
+        _ghost = _buildingPreviews != null ? _buildingPreviews.Acquire(data) : null;
         _hasLastCell = false;
         _dirty = true;
-        SetGridVisible(true);
+
         PlacementStarted?.Invoke(data);
     }
 
@@ -114,9 +131,10 @@ public class PlacementSystem : MonoBehaviour
         if (_current == null)
             return;
 
+        HidePreviews();
+        ReleaseGhost();
+
         _current = null;
-        _preview.Hide();
-        SetGridVisible(false);
         SetStatus(PlacementError.NoTarget);
         PlacementStopped?.Invoke();
     }
@@ -131,7 +149,7 @@ public class PlacementSystem : MonoBehaviour
         _dirty = true;
     }
 
-    public void Update()
+    private void Update()
     {
         if (_current == null)
             return;
@@ -144,14 +162,14 @@ public class PlacementSystem : MonoBehaviour
 
         if (_input.IsPointerOverUI)
         {
-            _preview.Hide();
+            HidePreviews();
             _hasLastCell = false;
             return;
         }
 
-        if(!_input.TryGetCursorPoint(_terrainMask, out Vector3 cursor))
+        if (!_input.TryGetCursorPoint(_terrainMask, out Vector3 cursor))
         {
-            _preview.Hide();
+            HidePreviews();
             _hasLastCell = false;
             SetStatus(PlacementError.NoTarget);
             return;
@@ -192,6 +210,12 @@ public class PlacementSystem : MonoBehaviour
         _placePosition = new Vector3(_context.FootprintCenter.x, _context.GroundY, _context.FootprintCenter.z);
 
         _preview.Show(_placePosition + Vector3.up * 0.05f, _context.FootprintWorldSize, error == PlacementError.None);
+
+        SetGhost(error == PlacementError.None || error == PlacementError.NotEnoughResources);
+
+        if (_gridOverlay != null)
+            _gridOverlay.Show(_context.FootprintCenter, cursor.y);
+
         SetStatus(error);
     }
 
@@ -214,10 +238,42 @@ public class PlacementSystem : MonoBehaviour
         _placed[building] = new PlacedRecord(_context.OriginCell, _context.Size);
         _dirty = true;
 
+        SetGhost(false);
+
         Placed?.Invoke(building);
 
         if (!_continuousPlacement)
             StopPlacement();
+    }
+
+    private void SetGhost(bool visible)
+    {
+        if (_ghost == null)
+            return;
+
+        if (visible)
+            _ghost.transform.SetPositionAndRotation(_placePosition, Quaternion.identity);
+
+        if (_ghost.activeSelf != visible)
+            _ghost.SetActive(visible);
+    }
+
+    private void ReleaseGhost()
+    {
+        if (_ghost == null)
+            return;
+
+        _buildingPreviews.Release(_ghost);
+        _ghost = null;
+    }
+
+    private void HidePreviews()
+    {
+        _preview.Hide();
+        SetGhost(false);
+
+        if (_gridOverlay != null)
+            _gridOverlay.Hide();
     }
 
     private void OnResourcesChanged(ResourceType type, int amount) => _dirty = true;
@@ -229,11 +285,5 @@ public class PlacementSystem : MonoBehaviour
 
         _status = status;
         StatusChanged?.Invoke(status);
-    }
-
-    private void SetGridVisible(bool visible)
-    {
-        if(_gridVisualization != null)
-            _gridVisualization.SetActive(visible);
     }
 }

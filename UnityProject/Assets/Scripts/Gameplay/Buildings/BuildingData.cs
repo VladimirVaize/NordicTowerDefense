@@ -21,9 +21,14 @@ public abstract class BuildingData : ScriptableObject
     public Vector2Int size = Vector2Int.one;
     [Min(0.1f)] public float height = 2f;
     public ResourceCost[] buildCost;
+
+    public abstract GameObject PreviewModelPrefab { get; }
 }
 
 public abstract class BuildingData<TLevel> : BuildingData where TLevel : BuildingLevelData
 {
     public TLevel[] levels;
+
+    public override GameObject PreviewModelPrefab =>
+        levels != null && levels.Length > 0 ? levels[0].modelPrefab : null;
 }

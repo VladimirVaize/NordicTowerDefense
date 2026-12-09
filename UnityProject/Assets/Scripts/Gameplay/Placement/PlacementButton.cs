@@ -1,4 +1,3 @@
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,8 +15,13 @@ public class PlacementButton : MonoBehaviour
         _button = GetComponent<Button>();
         _button.onClick.AddListener(OnClick);
 
-        if(_icon != null && _building != null)
+        if (_icon != null && _building != null)
             _icon.sprite = _building.icon;
+    }
+
+    private void Start()
+    {
+        _placementSystem.Prepare(_building);
     }
 
     private void OnDestroy()
