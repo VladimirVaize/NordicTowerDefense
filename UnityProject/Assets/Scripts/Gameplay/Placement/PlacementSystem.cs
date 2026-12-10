@@ -39,6 +39,8 @@ public class PlacementSystem : MonoBehaviour
     private bool _hasLastCell;
     private bool _dirty;
     private Vector3 _placePosition;
+    private int _rotationSteps;
+    private Quaternion _placeRotation = Quaternion.identity;
     private PlacementError _status = PlacementError.NoTarget;
 
     public bool IsPlacing => _current != null;
@@ -118,12 +120,22 @@ public class PlacementSystem : MonoBehaviour
         HidePreviews();
         ReleaseGhost();
 
+        _rotationSteps = 0;
         _current = data;
         _ghost = _buildingPreviews != null ? _buildingPreviews.Acquire(data) : null;
         _hasLastCell = false;
         _dirty = true;
 
         PlacementStarted?.Invoke(data);
+    }
+
+    public void RotateClockwise()
+    {
+        if (_current == null)
+            return;
+
+        _rotationSteps = (_rotationSteps + 1) % 4;
+        _dirty = true;
     }
 
     public void StopPlacement()
@@ -160,6 +172,9 @@ public class PlacementSystem : MonoBehaviour
             return;
         }
 
+        if (_input.RotatePressed)
+            RotateClockwise();
+
         if (_input.IsPointerOverUI)
         {
             HidePreviews();
@@ -183,7 +198,12 @@ public class PlacementSystem : MonoBehaviour
 
     private void Evaluate(Vector3 cursor, bool force)
     {
-        Vector2Int size = _current.size;
+        Vector2Int size = _rotationSteps % 2 == 0
+            ? _current.size
+            : new Vector2Int(_current.size.y, _current.size.x);
+
+        _placeRotation = Quaternion.Euler(0f, _rotationSteps * 90f, 0f);
+
         Vector2Int cell = _grid.GetOriginCell(cursor, size);
 
         if (!force && !_dirty && _hasLastCell && cell == _lastCell)
@@ -232,7 +252,7 @@ public class PlacementSystem : MonoBehaviour
             return;
         }
 
-        Building building = _pool.Get(_current, _placePosition);
+        Building building = _pool.Get(_current, _placePosition, _placeRotation);
 
         _grid.Occupy(_context.OriginCell, _context.Size);
         _placed[building] = new PlacedRecord(_context.OriginCell, _context.Size);
@@ -252,7 +272,7 @@ public class PlacementSystem : MonoBehaviour
             return;
 
         if (visible)
-            _ghost.transform.SetPositionAndRotation(_placePosition, Quaternion.identity);
+            _ghost.transform.SetPositionAndRotation(_placePosition, _placeRotation);
 
         if (_ghost.activeSelf != visible)
             _ghost.SetActive(visible);

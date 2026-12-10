@@ -12,14 +12,26 @@ public class PlacementGridOverlay : MonoBehaviour
     [Header("Линии")]
     [SerializeField] private Color _lineColor = new Color(1f, 1f, 1f, 0.6f);
     [SerializeField, Min(0.005f)] private float _lineWidth = 0.06f;
-    [SerializeField, Min(0f)] private float _heightOffset = 0.03f;
+    [SerializeField, Min(0f)] private float _heightOffset = 0.06f;
+    [SerializeField, Min(0f)] private float _heightOffsetPerMeter = 0.003f;
     [SerializeField, Range(1, 4)] private int _segmentsPerCell = 2;
     [SerializeField, Min(1f)] private float _rayHeight = 30f;
+
+    private static readonly Bounds HugeBounds = new Bounds(Vector3.zero, new Vector3(20000f, 20000f, 20000f));
+
+    private static readonly Vector2[] SampleOffsets =
+    {
+        Vector2.zero,
+        new Vector2(0.01f, 0.01f),
+        new Vector2(-0.01f, -0.01f)
+    };
 
     private readonly List<Vector3> _vertices = new();
     private readonly List<Color> _colors = new();
     private readonly List<int> _triangles = new();
 
+    private Camera _camera;
+    private float _lastReferenceY;
     private PlacementGrid _grid;
     private LayerMask _terrainMask;
     private Mesh _mesh;
@@ -42,7 +54,9 @@ public class PlacementGridOverlay : MonoBehaviour
             return;
 
         EnsureInit();
+        _lastReferenceY = referenceY;
         Rebuild(center, referenceY);
+        UpdateLift();
         _renderer.enabled = true;
     }
 
@@ -50,6 +64,28 @@ public class PlacementGridOverlay : MonoBehaviour
     {
         EnsureInit();
         _renderer.enabled = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (_renderer != null && _renderer.enabled)
+            UpdateLift();
+    }
+
+    private void UpdateLift()
+    {
+        if (_camera == null)
+            _camera = Camera.main;
+
+        float distance = 0f;
+
+        if (_camera != null)
+        {
+            Vector3 target = new Vector3(_lastCenter.x, _lastReferenceY, _lastCenter.y);
+            distance = Vector3.Distance(_camera.transform.position, target);
+        }
+
+        transform.position = new Vector3(0f, _heightOffset + distance * _heightOffsetPerMeter, 0f);
     }
 
     private void OnValidate()
@@ -71,12 +107,17 @@ public class PlacementGridOverlay : MonoBehaviour
 
         _mesh = new Mesh { name = "PlacementGridOverlay", indexFormat = IndexFormat.UInt32 };
         _mesh.MarkDynamic();
+        _mesh.bounds = HugeBounds;
 
         GetComponent<MeshFilter>().sharedMesh = _mesh;
 
         _renderer = GetComponent<MeshRenderer>();
         _renderer.shadowCastingMode = ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
+        _renderer.allowOcclusionWhenDynamic = false;
+#if UNITY_2021_2_OR_NEWER
+        _renderer.localBounds = HugeBounds;
+#endif
         _renderer.enabled = false;
 
         transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -108,6 +149,8 @@ public class PlacementGridOverlay : MonoBehaviour
             _heights = new float[countI * countJ];
 
         float reach = _radius + cell;
+        int sampled = 0;
+        int missing = 0;
         for (int i = 0; i < countI; i++)
         {
             for (int j = 0; j < countJ; j++)
@@ -115,9 +158,18 @@ public class PlacementGridOverlay : MonoBehaviour
                 float x = origin.x + (iMin + i) * cell;
                 float z = origin.z + (jMin + j) * cell;
 
-                _heights[i * countJ + j] = Distance(x, z, center2D) <= reach
-                    ? SampleHeight(x, z, referenceY)
-                    : float.NaN;
+                float height = float.NaN;
+
+                if (Distance(x, z, center2D) <= reach)
+                {
+                    height = SampleHeight(x, z, referenceY);
+                    sampled++;
+
+                    if (float.IsNaN(height))
+                        missing++;
+                }
+
+                _heights[i * countJ + j] = height;
             }
         }
 
@@ -160,16 +212,28 @@ public class PlacementGridOverlay : MonoBehaviour
         _mesh.Clear();
         _mesh.SetVertices(_vertices);
         _mesh.SetColors(_colors);
-        _mesh.SetTriangles(_triangles, 0, true);
+        _mesh.SetTriangles(_triangles, 0, false);
+        _mesh.bounds = HugeBounds;
+
+        if (_vertices.Count == 0)
+        {
+            Debug.LogWarning($"PlacementGridOverlay: сетка пуста (центр {center}, " +
+                             $"точек без земли: {missing} из {sampled}). Проверьте Terrain Mask и коллайдеры террейна.", this);
+        }
     }
 
     private float SampleHeight(float x, float z, float referenceY)
     {
-        Vector3 start = new Vector3(x, referenceY + _rayHeight, z);
+        float startY = referenceY + _rayHeight;
 
-        if (Physics.Raycast(start, Vector3.down, out RaycastHit hit, _rayHeight * 2f,
-                            _terrainMask, QueryTriggerInteraction.Ignore))
-            return hit.point.y;
+        foreach (Vector2 offset in SampleOffsets)
+        {
+            Vector3 start = new Vector3(x + offset.x, startY, z + offset.y);
+
+            if (Physics.Raycast(start, Vector3.down, out RaycastHit hit, _rayHeight * 2f,
+                                _terrainMask, QueryTriggerInteraction.Ignore))
+                return hit.point.y;
+        }
 
         return float.NaN;
     }
@@ -199,14 +263,13 @@ public class PlacementGridOverlay : MonoBehaviour
 
         direction.Normalize();
         Vector3 side = Vector3.Cross(Vector3.up, direction) * (_lineWidth * 0.5f);
-        Vector3 lift = Vector3.up * _heightOffset;
 
         int b = _vertices.Count;
 
-        _vertices.Add(p0 - side + lift);
-        _vertices.Add(p0 + side + lift);
-        _vertices.Add(p1 - side + lift);
-        _vertices.Add(p1 + side + lift);
+        _vertices.Add(p0 - side);
+        _vertices.Add(p0 + side);
+        _vertices.Add(p1 - side);
+        _vertices.Add(p1 + side);
 
         Color c0 = _lineColor;
         c0.a *= a0;
