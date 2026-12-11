@@ -125,6 +125,7 @@ public class PlacementSystem : MonoBehaviour
         _ghost = _buildingPreviews != null ? _buildingPreviews.Acquire(data) : null;
         _hasLastCell = false;
         _dirty = true;
+        SetStatus(PlacementError.NoTarget);
 
         PlacementStarted?.Invoke(data);
     }
@@ -179,6 +180,7 @@ public class PlacementSystem : MonoBehaviour
         {
             HidePreviews();
             _hasLastCell = false;
+            SetStatus(PlacementError.NoTarget);
             return;
         }
 
